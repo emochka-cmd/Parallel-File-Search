@@ -1,30 +1,25 @@
 #include <filesystem>
 #include <iostream>
+#include <string>
 #include <queue>
 
-std::queue<std::string> get_all_files(std::string& start_dir) {
-    std::queue<std::string> files;
+std::queue<std::string> scan_dir(const std::string& start_dir) {
+    std::queue<std::string> res;
 
-     for (const auto & f : std::filesystem::directory_iterator(start_dir)) {
-        if (f.is_regular_file()) {
-            files.push(f.path().string());
+    for (const auto& f : std::filesystem::recursive_directory_iterator(start_dir)) {
+        if (f.is_regular_file()){
+            res.push(f.path().string());
         }
-     } 
-    
-    return files;
+    }
+    return res;
 }
 
 
 int main() {
-    std::queue<std::string> files;
-    
-    std::string dir = "/home/emochka/";
+    std::queue<std::string> que = scan_dir("/home/emochka/Behemoth/");
 
-    files = get_all_files(dir);
-
-    while (!files.empty()) {
-        std::cout << files.front() << "\n";
-        files.pop();
+    while (!que.empty()) {
+        std::cout << que.front() << "\n";
+        que.pop();
     }
-
-} 
+}
