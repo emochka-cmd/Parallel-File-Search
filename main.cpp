@@ -6,6 +6,7 @@
 #include <functional>
 #include <future>
 #include <iostream>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <queue>
@@ -44,6 +45,7 @@ public:
 
 
 inline ThreadPool::ThreadPool(size_t countThread) : stop(false) {
+    // конструктор для запуска потоков
     for (size_t i = 0; i < countThread; i++) {
         workers.emplace_back([this] {
             for(;;) {
@@ -64,7 +66,31 @@ inline ThreadPool::ThreadPool(size_t countThread) : stop(false) {
 }
 
 
-std::unordered_map<std::string, int> result;
+template<class F, class... Args> 
+auto ThreadPool::enqueue (F&& f, Args&&... args) -> std::future<typename std::invoke_result_t<F, Args...>> {
+
+    using return_type = std::invoke_result_t<F, Args...>;
+
+    auto task_ptr = std::make_shared<std::packaged_task<return_type()>> (std::bind(std::forward<F>(f), std::forward<Args>(args)...));
+
+    std::future<return_type> res = task_ptr->get_future();
+
+    {
+        std::unique_lock<std::mutex> lock(queMutex);
+
+        if (stop)
+            throw std::runtime_error("enqueue on stopped ThreadPool");
+
+        task.emplace([task_ptr]() {
+            (*task_ptr)();
+        });
+    }
+    
+    cv.notify_one();
+    return res;
+}
+
+
 
 std::queue<std::string> scan_dir(const std::string& start_dir) {
     // потом все равно менять))
@@ -82,16 +108,7 @@ void read_from_file(const std::string& file) {
     std::ifstream r(file);
     std::string word = " ";
 
-    if (r.is_open()) {
-        while (r >> word) {
-            if (result.count(word)) {
-                result[word] += 1;    
-            }
-            else {
-                result[word] = 1;
-            }
-        }
-    }
+    
     
 }
 
@@ -103,7 +120,5 @@ int main() {
         que.pop();
     }
 
-    for(auto& r :result ) {
-        std::cout << r.first << " " << r.second << "\n"; 
-    }
+
 }
