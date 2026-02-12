@@ -14,6 +14,8 @@
 #include <type_traits>
 #include <unordered_map>
 
+std::mutex resultMutex;
+std::unordered_map<std::string, int> result;
 
 class ThreadPool {
 private:
@@ -90,6 +92,19 @@ auto ThreadPool::enqueue (F&& f, Args&&... args) -> std::future<typename std::in
     return res;
 }
 
+ThreadPool::~ThreadPool() {
+    {
+        std::unique_lock<std::mutex> lock(queMutex);
+        stop = true;
+    }
+
+    cv.notify_all();
+
+    for (std::thread &worker : workers) {
+        worker.join();
+    }
+}
+
 
 
 std::queue<std::string> scan_dir(const std::string& start_dir) {
@@ -106,19 +121,43 @@ std::queue<std::string> scan_dir(const std::string& start_dir) {
 
 void read_from_file(const std::string& file) {
     std::ifstream r(file);
-    std::string word = " ";
-
+    std::string word;
     
+    std::unordered_map<std::string, int> local_map; 
+
+    if (r.is_open()) {
+        while (r >> word) {
+            local_map[word] += 1;
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(resultMutex);
+        for (const auto& [w, count] : local_map) {
+            result[w] += count;
+        }
+    }
     
 }
 
 int main() {
+    ThreadPool pool(std::thread::hardware_concurrency());
+
     std::queue<std::string> que = scan_dir("/home/emochka/Behemoth/");
+    std::vector<std::future<void>> futures;
 
     while (!que.empty()) {
-        read_from_file(que.front());
+        futures.emplace_back(
+            pool.enqueue(read_from_file, que.front())
+        );
         que.pop();
     }
 
+    // ждём завершения всех задач
+    for (auto& f : futures)
+        f.get();
 
+    for (auto& r : result) {
+        std::cout << r.first << " " << r.second << "\n";
+    }
 }
