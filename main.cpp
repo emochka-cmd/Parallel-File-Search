@@ -143,7 +143,12 @@ void read_from_file(const std::string& file) {
 int main() {
     ThreadPool pool(std::thread::hardware_concurrency());
 
-    std::queue<std::string> que = scan_dir("/home/emochka/Behemoth/");
+    std::cout << "Введите название сканируемой директории:\n";
+
+    std::string scan_direcoty;
+    std::cin >> scan_direcoty;
+
+    std::queue<std::string> que = scan_dir(scan_direcoty);
     std::vector<std::future<void>> futures;
 
     while (!que.empty()) {
